@@ -28,6 +28,36 @@ internal static class GameData
     /// <summary>(table, id) to rarity name, e.g. <c>Uncommon</c>.</summary>
     public static Func<string, string, string?>? RarityLookup;
 
+    /// <summary>The game's text table for characters, keyed <c>&lt;ENTRY&gt;.title</c> like the others.</summary>
+    public const string Characters = "characters";
+
+    /// <summary>
+    /// What a run file's character id is called on screen.
+    ///
+    /// The game's own characters keep the names they have always had here — <c>Ironclad</c>,
+    /// not the text table's <c>The Ironclad</c> — because the name is also what the filter
+    /// remembers and what <see cref="ArtKey.Character" /> finds the icon by.
+    ///
+    /// A modded character's name is the mod's own title for it when that mod is loaded —
+    /// <c>CHARACTER.CHEFB-CHEF_B</c> is <c>Chef B</c> — and the id without the mod's prefix
+    /// when it is not, which for every mod seen so far is the same words.
+    ///
+    /// Called while the archive is read, which is off the main thread. The lookup only reads
+    /// the game's text tables, which are filled at start-up and swapped whole on a language
+    /// change, never edited in place.
+    /// </summary>
+    public static string CharacterName(string? raw) => CharacterName(raw, NameLookup);
+
+    /// <summary>The same, given the lookup. Tests pass their own rather than set the shared hook.</summary>
+    public static string CharacterName(string? raw, Func<string, string, string?>? lookup)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return "";
+        if (RunParser.IsModded(raw) && lookup?.Invoke(Characters, RunParser.Entry(raw))?.Trim() is { Length: > 0 } title)
+            return title;
+        return RunParser.CleanId(raw);
+    }
+
     public static string CardName(string id) => Name(Cards, id);
 
     public static string RelicName(string id) => Name(Relics, id);

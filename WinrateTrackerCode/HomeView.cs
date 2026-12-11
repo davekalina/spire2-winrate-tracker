@@ -22,9 +22,8 @@ internal sealed class HomeView
     private const int RowGap = 20;
 
     /// <summary>
-    /// Gap between panels sharing a row. The design draws 20 in a 1420-wide column; the
-    /// screen's column is narrower once the scrollbar is allowed for, and five character
-    /// chips across it are the tightest thing on the tab.
+    /// Gap between panels sharing a row, and between two rows of character chips. The
+    /// design draws 20 in a 1420-wide column; the chips are the tightest thing on the tab.
     /// </summary>
     private const int PanelGap = 16;
 
@@ -52,8 +51,22 @@ internal sealed class HomeView
     private const int RunPipGap = 5;
     private const float ChipIconSize = 36f;
 
-    /// <summary>Five chips share the row, so their padding is the row's tightest constraint.</summary>
+    /// <summary>The chips share a row, so their padding is the row's tightest constraint.</summary>
     private const int ChipPaddingX = 12;
+
+    /// <summary>The chip's border, either side.</summary>
+    private const int ChipBorder = 2;
+
+    /// <summary>
+    /// The most a character's name may ask of a chip's width. A name longer than this —
+    /// a mod can call its character anything — is cut short with an ellipsis rather than
+    /// being allowed to widen every chip on the row.
+    /// </summary>
+    private const float ChipNameMaxWidth = 210f;
+
+    private const int ChipNameGap = 10;
+    private const int ChipRecordGap = 10;
+    private const int ChipFiftyGap = 8;
     private const float ChipPipHeight = 9f;
     private const int ChipPipGap = 4;
 
@@ -90,6 +103,13 @@ internal sealed class HomeView
     public List<Control> Controls { get; } = [];
 
     /// <summary>
+    /// The same chips, a list per row as they are drawn. A gamepad walks each row on its
+    /// own, and up and down move between rows, the way they move between the screen's
+    /// other rows of controls.
+    /// </summary>
+    public List<List<Control>> ControlRows { get; } = [];
+
+    /// <summary>
     /// Let go of the chips, which the screen does whenever it leaves Home.
     ///
     /// Not tidiness. The chips are freed with the rest of the tab, and a freed node's
@@ -97,7 +117,11 @@ internal sealed class HomeView
     /// to compare itself — which is what a stale list gets asked to do the moment the next
     /// tab is drawn.
     /// </summary>
-    public void Clear() => Controls.Clear();
+    public void Clear()
+    {
+        Controls.Clear();
+        ControlRows.Clear();
+    }
 
     /// <summary>
     /// Which chip was last pressed, so the cursor can be put back on it.
@@ -118,9 +142,13 @@ internal sealed class HomeView
         _pressed = -1;
     }
 
-    public Control Build(HomePanel panel, string emptyMessage)
+    /// <param name="available">
+    /// The width of the content column, which nothing on the tab may exceed. Unknown (0)
+    /// puts every chip on one row.
+    /// </param>
+    public Control Build(HomePanel panel, string emptyMessage, float available)
     {
-        Controls.Clear();
+        Clear();
 
         var column = new VBoxContainer();
         column.AddThemeConstantOverride("separation", RowGap);
@@ -131,25 +159,34 @@ internal sealed class HomeView
             return column;
         }
 
-        column.AddChild(TopRow(panel));
+        column.AddChild(TopRow(panel, available));
         if (panel.Characters.Count > 0)
-            column.AddChild(CharacterRow(panel));
+            column.AddChild(CharacterRows(panel, available));
         if (panel.Stats.Count > 0)
-            column.AddChild(StatRow(panel));
+            column.AddChild(StatRows(panel, available));
         return column;
     }
 
     // ── row one: the headline and the trend ──────────────────────────────────
 
-    private Control TopRow(HomePanel panel)
+    /// <summary>
+    /// The headline and the trend, side by side — or one above the other in a column too
+    /// narrow for both, which the narrowest aspect ratio the game offers can be.
+    /// </summary>
+    private Control TopRow(HomePanel panel, float available)
     {
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", PanelGap);
+        var sideBySide = LayoutFit.FitSideBySide(
+            HeadlineWidth(panel), panel.Trend is null ? 0f : TrendWidth(panel.Trend), PanelGap, available);
+        BoxContainer row = sideBySide ? new HBoxContainer() : new VBoxContainer();
+        row.AddThemeConstantOverride("separation", sideBySide ? PanelGap : RowGap);
 
         var headline = Headline(panel);
         headline.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         headline.SizeFlagsStretchRatio = HeadlineRatio;
         row.AddChild(headline);
+
+        if (panel.Trend is null && !sideBySide)
+            return row;
 
         var trend = panel.Trend is null ? new Control() : Trend(panel.Trend);
         trend.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -157,6 +194,37 @@ internal sealed class HomeView
         row.AddChild(trend);
         return row;
     }
+
+    /// <summary>The headline panel's narrowest: its widest line, and its padding.</summary>
+    private static float HeadlineWidth(HomePanel panel)
+    {
+        // Caption, spacer, record: two gaps of 12, the spacer itself having no width.
+        var caption = NativeStyle.MeasureCaption(panel.RecentCaption) + 24
+            + NativeStyle.Measure(panel.RecentRecord, DetailFontSize, bold: true);
+        var beside = Math.Max(
+            NativeStyle.Measure(panel.RecentDelta, DeltaFontSize, bold: true),
+            NativeStyle.Measure(panel.RecentBaseline, BaselineFontSize, bold: false));
+        var rate = NativeStyle.Measure(panel.RecentRate, NativeStyle.HeroFontSize, bold: true)
+            + (2 * HeroOutline) + PanelGap + beside;
+        var strip = panel.RecentRuns.Count == 0
+            ? 0f
+            : NativeStyle.MeasureCaption("Last 10") + 14
+                + (panel.RecentRuns.Count * RunPipSize) + ((panel.RecentRuns.Count - 1) * RunPipGap);
+        return Math.Max(caption, Math.Max(rate, strip)) + 44;
+    }
+
+    /// <summary>The trend panel's narrowest: the title and the legend beside it, and its padding.</summary>
+    private static float TrendWidth(HomeTrend trend) =>
+        // Title, spacer, two legends: three gaps of 18.
+        NativeStyle.MeasureCaption(trend.Title, NativeStyle.CaptionFontSize) + (3 * 18)
+        + NativeStyle.Measure(BlockLegend, LegendFontSize, bold: true)
+        + NativeStyle.Measure(CumulativeLegend, LegendFontSize, bold: true) + 44;
+
+    /// <summary>The headline rate's outline, which draws outside the glyphs on both sides.</summary>
+    private const int HeroOutline = 4;
+
+    private const string BlockLegend = "■ block win%";
+    private const string CumulativeLegend = "— cumulative";
 
     private Control Headline(HomePanel panel)
     {
@@ -262,8 +330,8 @@ internal sealed class HomeView
             18,
             underlined,
             HoverTip.Spacer(),
-            NativeStyle.Figure("■ block win%", LegendFontSize, NativeStyle.MeasuredColor),
-            NativeStyle.Figure("— cumulative", LegendFontSize, NativeStyle.HeaderColor));
+            NativeStyle.Figure(BlockLegend, LegendFontSize, NativeStyle.MeasuredColor),
+            NativeStyle.Figure(CumulativeLegend, LegendFontSize, NativeStyle.HeaderColor));
         row.MouseFilter = Control.MouseFilterEnum.Pass;
         return row;
     }
@@ -480,20 +548,81 @@ internal sealed class HomeView
 
     // ── row two: the character chips ─────────────────────────────────────────
 
-    private Control CharacterRow(HomePanel panel)
+    /// <summary>
+    /// One chip per character the archive has seen, in as many rows as the column needs.
+    ///
+    /// That count is not fixed: six characters ship with the game, and a profile that has
+    /// played modded ones can have nine or more. One row of nine is wider than the screen,
+    /// and because the content column grows rather than clips, it took the whole tab with it
+    /// off the right-hand edge. So the chips wrap, evenly — see
+    /// <see cref="LayoutFit.TileRows" /> — and a short row is padded with empty slots so
+    /// every chip is the same width and they stand in columns.
+    /// </summary>
+    private Control CharacterRows(HomePanel panel, float available)
     {
-        var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Pass };
-        row.AddThemeConstantOverride("separation", PanelGap);
+        var characters = panel.Characters;
+        var lengths = LayoutFit.TileRows(characters.Count, available, ChipWidth(characters), PanelGap);
+        var columns = lengths.Count > 0 ? lengths[0] : 0;
 
-        foreach (var character in panel.Characters)
+        var rows = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Pass };
+        rows.AddThemeConstantOverride("separation", PanelGap);
+
+        var next = 0;
+        foreach (var length in lengths)
         {
-            var chip = Chip(character, Controls.Count);
-            chip.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            row.AddChild(chip);
-            Controls.Add(chip);
+            var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Pass };
+            row.AddThemeConstantOverride("separation", PanelGap);
+            var controls = new List<Control>(length);
+
+            for (var slot = 0; slot < columns; slot++)
+            {
+                if (slot >= length)
+                {
+                    row.AddChild(new Control
+                    {
+                        MouseFilter = Control.MouseFilterEnum.Ignore,
+                        SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                    });
+                    continue;
+                }
+
+                var chip = Chip(characters[next++], Controls.Count);
+                chip.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+                row.AddChild(chip);
+                Controls.Add(chip);
+                controls.Add(chip);
+            }
+
+            rows.AddChild(row);
+            ControlRows.Add(controls);
         }
-        return row;
+        return rows;
     }
+
+    /// <summary>
+    /// The narrowest every chip can be drawn: the widest of each chip's three lines,
+    /// measured in the fonts they are drawn in, with the name held to
+    /// <see cref="ChipNameMaxWidth" />. The pips stretch to whatever is left, so they ask
+    /// for nothing.
+    /// </summary>
+    private static float ChipWidth(IReadOnlyList<HomeCharacter> characters)
+    {
+        var widest = 0f;
+        foreach (var character in characters)
+        {
+            var name = ChipIconSize + ChipNameGap
+                + Math.Min(ChipNameMaxWidth, NativeStyle.Measure(character.Character, NameFontSize, bold: true));
+            var record = NativeStyle.Measure(character.LastTenRecord, ChipRecordFontSize, bold: true)
+                + ChipRecordGap + NativeStyle.Measure(LastTenCaption, SmallFontSize + 1, bold: false);
+            var fifty = NativeStyle.Measure(character.LastFifty, ChipFiftyFontSize, bold: true)
+                + ChipFiftyGap + NativeStyle.Measure(LastFiftyCaption, SmallFontSize, bold: false);
+            widest = Math.Max(widest, Math.Max(name, Math.Max(record, fifty)));
+        }
+        return widest + (2 * (ChipPaddingX + ChipBorder));
+    }
+
+    private const string LastTenCaption = "last 10";
+    private const string LastFiftyCaption = "last 50";
 
     /// <summary>
     /// One character: their recent form, and a button that narrows the whole screen to
@@ -513,23 +642,29 @@ internal sealed class HomeView
         var column = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         column.AddThemeConstantOverride("separation", 6);
 
+        // The icon slot is reserved whether or not the game has art for it: a modded
+        // character has none, and its name still has to start where the others' do.
+        // The name takes what is left of the chip and is cut short rather than widening it.
         var name = NativeStyle.Figure(character.Character, NameFontSize, NativeStyle.CellColor);
         name.VerticalAlignment = VerticalAlignment.Center;
+        name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        name.ClipText = true;
+        name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         column.AddChild(HoverTip.Row(
-            10, GameArt.IconSlot(ArtKey.Character(character.Character), ChipIconSize), name));
+            ChipNameGap, GameArt.IconSlot(ArtKey.Character(character.Character), ChipIconSize), name));
 
         column.AddChild(HoverTip.Row(
-            10,
+            ChipRecordGap,
             NativeStyle.Figure(
                 character.LastTenRecord, ChipRecordFontSize, NativeStyle.ToneColor(character.LastTenTone)),
-            NativeStyle.Figure("last 10", SmallFontSize + 1, NativeStyle.ColumnHeaderColor, bold: false)));
+            NativeStyle.Figure(LastTenCaption, SmallFontSize + 1, NativeStyle.ColumnHeaderColor, bold: false)));
 
         column.AddChild(ChipPips(character.RecentRuns));
 
         column.AddChild(HoverTip.Row(
-            8,
+            ChipFiftyGap,
             NativeStyle.Figure(character.LastFifty, ChipFiftyFontSize, NativeStyle.CellColor with { A = 0.85f }),
-            NativeStyle.Figure("last 50", SmallFontSize, NativeStyle.ColumnHeaderColor, bold: false)));
+            NativeStyle.Figure(LastFiftyCaption, SmallFontSize, NativeStyle.ColumnHeaderColor, bold: false)));
 
         var inset = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         inset.AddThemeConstantOverride("margin_left", ChipPaddingX);
@@ -568,10 +703,10 @@ internal sealed class HomeView
     {
         BgColor = selected ? NativeStyle.FocusColor with { A = 0.12f } : NativeStyle.PanelColor,
         BorderColor = selected || lit ? NativeStyle.FocusColor : NativeStyle.CellColor with { A = 0.08f },
-        BorderWidthLeft = 2,
-        BorderWidthTop = 2,
-        BorderWidthRight = 2,
-        BorderWidthBottom = 2,
+        BorderWidthLeft = ChipBorder,
+        BorderWidthTop = ChipBorder,
+        BorderWidthRight = ChipBorder,
+        BorderWidthBottom = ChipBorder,
         ShadowColor = selected || lit ? NativeStyle.FocusColor with { A = 0.28f } : new Color(0, 0, 0, 0),
         ShadowSize = selected || lit ? 14 : 0,
     };
@@ -617,19 +752,49 @@ internal sealed class HomeView
 
     // ── row three: the four boxes ────────────────────────────────────────────
 
-    private static Control StatRow(HomePanel panel)
+    /// <summary>
+    /// The four boxes, in one row where they fit and two by two where they do not — the
+    /// same wrapping the chips do, for the same reason.
+    /// </summary>
+    private static Control StatRows(HomePanel panel, float available)
     {
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", PanelGap);
+        var stats = panel.Stats;
+        var lengths = LayoutFit.TileRows(stats.Count, available, stats.Max(StatWidth), PanelGap);
+        var columns = lengths.Count > 0 ? lengths[0] : 0;
 
-        foreach (var stat in panel.Stats)
+        var rows = new VBoxContainer();
+        rows.AddThemeConstantOverride("separation", PanelGap);
+
+        var next = 0;
+        foreach (var length in lengths)
         {
-            var box = StatBox(stat);
-            box.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            row.AddChild(box);
+            var row = new HBoxContainer();
+            row.AddThemeConstantOverride("separation", PanelGap);
+            for (var slot = 0; slot < columns; slot++)
+            {
+                var box = slot < length ? StatBox(stats[next++]) : new Control();
+                box.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+                row.AddChild(box);
+            }
+            rows.AddChild(row);
         }
-        return row;
+        return rows;
     }
+
+    /// <summary>A box's narrowest: its caption or its line of figures, and its padding.</summary>
+    private static float StatWidth(HomeStat stat)
+    {
+        var parts = new List<float> { NativeStyle.Measure(stat.Value, NativeStyle.StatFontSize, bold: true) };
+        if (stat.Detail.Length > 0)
+            parts.Add(NativeStyle.Measure(stat.Detail, DetailFontSize, bold: false));
+        parts.Add(0f); // the spacer, which takes a gap of its own
+        if (stat.Delta.Length > 0)
+            parts.Add(NativeStyle.Measure(stat.Delta, DetailFontSize, bold: true));
+        var line = parts.Sum() + (StatLineGap * (parts.Count - 1));
+        return Math.Max(NativeStyle.MeasureCaption(stat.Caption), line) + 32;
+    }
+
+    private const int StatLineGap = 10;
 
     private static Control StatBox(HomeStat stat)
     {
@@ -638,7 +803,7 @@ internal sealed class HomeView
         column.AddChild(NativeStyle.Caption(stat.Caption));
 
         var line = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        line.AddThemeConstantOverride("separation", 10);
+        line.AddThemeConstantOverride("separation", StatLineGap);
         line.AddChild(NativeStyle.Figure(stat.Value, NativeStyle.StatFontSize, NativeStyle.ToneColor(stat.ValueTone)));
         if (stat.Detail.Length > 0)
             line.AddChild(NativeStyle.Figure(

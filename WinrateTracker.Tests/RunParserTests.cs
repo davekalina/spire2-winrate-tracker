@@ -213,11 +213,78 @@ public class RunParserTests
     [InlineData("ENCOUNTER.INFESTED_PRISMS_ELITE", "Infested Prisms Elite")]
     [InlineData("ACT.OVERGROWTH", "Overgrowth")]
     [InlineData("NO_PREFIX_HERE", "No Prefix Here")]
+    // A mod's id carries the mod's prefix, which is not part of the name.
+    [InlineData("CHARACTER.CHEFB-CHEF_B", "Chef B")]
+    [InlineData("CHARACTER.ABYSS-THE_ABYSS", "The Abyss")]
+    [InlineData("CHARACTER.MILESSUMMONER-MILES_SUMMONER", "Miles Summoner")]
+    [InlineData("CARD.CHEFB-CANNED_BEANS", "Canned Beans")]
     [InlineData("", "")]
     [InlineData(null, "")]
     public void Model_ids_read_as_words(string? raw, string expected)
     {
         Assert.Equal(expected, RunParser.CleanId(raw));
+    }
+
+    [Theory]
+    [InlineData("CHARACTER.CHEFB-CHEF_B", true)]
+    [InlineData("CHEFB-CHEF_B", true)]
+    [InlineData("CHARACTER.IRONCLAD", false)]
+    // A hyphen at either end is not a prefix with a name after it.
+    [InlineData("CHARACTER.-ODD", false)]
+    [InlineData("CHARACTER.ODD-", false)]
+    [InlineData(null, false)]
+    public void Only_a_mod_prefix_makes_an_id_modded(string? raw, bool modded)
+    {
+        Assert.Equal(modded, RunParser.IsModded(raw));
+    }
+
+    /// <summary>The text table a loaded mod ships, as the game would answer for it.</summary>
+    private static string? LoadedMods(string table, string entry) => (table, entry) switch
+    {
+        ("characters", "CHEFB-CHEF_B") => "Chef B",
+        ("characters", "ABYSS-THE_ABYSS") => "The Abyss",
+        ("characters", "IRONCLAD") => "The Ironclad",
+        _ => null,
+    };
+
+    [Theory]
+    // Loaded: the mod's own title.
+    [InlineData("CHARACTER.CHEFB-CHEF_B", "Chef B")]
+    [InlineData("CHARACTER.ABYSS-THE_ABYSS", "The Abyss")]
+    // Not loaded: the id without the mod's prefix.
+    [InlineData("CHARACTER.MILESSUMMONER-MILES_SUMMONER", "Miles Summoner")]
+    // The game's own keep the names the filter and the icons know them by.
+    [InlineData("CHARACTER.IRONCLAD", "Ironclad")]
+    [InlineData("", "")]
+    public void A_modded_character_is_called_what_its_mod_calls_it(string raw, string expected)
+    {
+        Assert.Equal(expected, GameData.CharacterName(raw, LoadedMods));
+    }
+
+    [Fact]
+    public void A_mod_title_that_is_blank_falls_back_to_the_id()
+    {
+        Assert.Equal("Chef B", GameData.CharacterName("CHARACTER.CHEFB-CHEF_B", (_, _) => "  "));
+        Assert.Equal("Chef B", GameData.CharacterName("CHARACTER.CHEFB-CHEF_B", null));
+    }
+
+    [Fact]
+    public void A_modded_characters_run_reads_under_its_name_without_the_mod_loaded()
+    {
+        var json = """
+        {
+          "start_time": 1700000000,
+          "win": true,
+          "players": [{ "character": "CHARACTER.MILESSUMMONER-MILES_SUMMONER" }]
+        }
+        """;
+
+        var run = RunParser.Parse("1700000000.run", json);
+
+        Assert.NotNull(run);
+        Assert.Equal("Miles Summoner", run.Character);
+        // No icon ships for it; the key simply finds no art, and the slot stays reserved.
+        Assert.Equal("character/miles summoner", ArtKey.Character(run.Character));
     }
 
     [Theory]

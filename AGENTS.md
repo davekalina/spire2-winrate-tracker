@@ -81,6 +81,20 @@ row (ascension, character, time window). One setting lives in Settings → Mod S
   whole screen's contents are assertable without launching the game. Keep it that way —
   when adding a table, add it there, not in the renderer.
 
+- **Nothing may be wider than the content column.** The column sits in a container that
+  grows rather than clips, so one row too wide takes the whole tab off the right edge
+  (seen with nine characters, three of them modded). The column is 1420 at 16:9 but 1180
+  on a 4:3 display, where the game draws in a 1680-wide frame. Anything with one entry per
+  character wraps or splits to fit: Home's chips and stat boxes wrap into even rows, a table
+  too wide splits into stacked parts that repeat its first column, and a side-by-side pair
+  stacks. The arithmetic is `LayoutFit`, tested; the renderers measure with the real fonts
+  and are handed the width by `WinrateScreen`, which refits on a window resize.
+- **Modded characters are named by their mod.** A modded id carries the mod's prefix
+  (`CHARACTER.CHEFB-CHEF_B`). `GameData.CharacterName` asks the game's `characters` text
+  table for the title when the mod is loaded and falls back to the id without the prefix
+  (`Chef B`). The game's own characters keep their short names (`Ironclad`), which the filter
+  and `ArtKey` rely on. A modded character has no icon; every icon slot is reserved anyway.
+
 - **Every stretch of runs is a `PeriodRow`** — a month, a patch, a 10-run block, a 50-run
   block. One shape means one table builder, one graph, and no chance of the four
   disagreeing about what a cumulative rate is. Add a new way of cutting the archive by

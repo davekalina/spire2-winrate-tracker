@@ -54,8 +54,15 @@ internal static class NativeTable
     /// <summary>
     /// Title (with a Show Graph button where there is something to plot) over the
     /// panelled table.
+    ///
+    /// A table wider than <paramref name="available" /> is drawn as several panels, one
+    /// under another, each repeating the first column and taking its share of the rest —
+    /// see <see cref="LayoutFit.ColumnGroups" />. The month-by-character matrix is the one
+    /// that needs it: it has a column per character, and a profile with modded characters
+    /// has more of them than a screen is wide.
     /// </summary>
-    public static Control BuildSection(TableSection section, Action<TableSection>? onShowGraph, HoverTip? tip)
+    public static Control BuildSection(
+        TableSection section, Action<TableSection>? onShowGraph, HoverTip? tip, float available = 0f)
     {
         var column = new VBoxContainer();
         column.AddThemeConstantOverride("separation", 6);
@@ -63,8 +70,38 @@ internal static class NativeTable
         if (!string.IsNullOrEmpty(section.Title))
             column.AddChild(BuildHeaderRow(section, onShowGraph));
 
-        column.AddChild(NativeStyle.Panel(BuildBody(section, tip)));
+        foreach (var part in Parts(section, available))
+            column.AddChild(NativeStyle.Panel(BuildBody(part, tip)));
         return column;
+    }
+
+    /// <summary>What a table's panel spends on either side of its columns.</summary>
+    private const float PanelFrame = NativeStyle.PanelPaddingLeft + NativeStyle.PanelPaddingRight;
+
+    /// <summary>How wide a table draws: its measured columns, the gaps between them, and its panel.</summary>
+    private static float NaturalWidth(TableSection section)
+    {
+        var widths = MeasureColumns(section);
+        return LayoutFit.Width(widths, Enumerable.Range(0, widths.Length).ToList(), NativeStyle.ColumnSeparation, PanelFrame);
+    }
+
+    /// <summary>The table as one part if it fits, or as the fewest even parts that do.</summary>
+    private static IReadOnlyList<TableSection> Parts(TableSection section, float available)
+    {
+        var groups = LayoutFit.ColumnGroups(
+            MeasureColumns(section), NativeStyle.ColumnSeparation, PanelFrame, available);
+        if (groups.Count <= 1)
+            return [section];
+
+        return groups.Select(group => section with
+        {
+            Columns = group.Select(index => section.Columns[index]).ToList(),
+            Rows = section.Rows
+                .Select(row => (IReadOnlyList<TableCell>)group
+                    .Select(index => index < row.Count ? row[index] : (TableCell)Format.Empty)
+                    .ToList())
+                .ToList(),
+        }).ToList();
     }
 
     private static Control BuildHeaderRow(TableSection section, Action<TableSection>? onShowGraph)
@@ -469,12 +506,20 @@ internal static class NativeTable
         return widths;
     }
 
-    /// <summary>All of a tab's sections, separated the way the native screen separates blocks.</summary>
+    /// <summary>
+    /// All of a tab's sections, separated the way the native screen separates blocks.
+    ///
+    /// <paramref name="available" /> is the width of the content column. Nothing drawn here
+    /// may be wider: the column grows rather than clips, so one table too wide pushes the
+    /// whole tab off the right of the screen. Unknown (0) draws every table at its natural
+    /// width.
+    /// </summary>
     public static Control BuildTab(
         IReadOnlyList<TableSection> sections,
         string emptyMessage,
         Action<TableSection>? onShowGraph = null,
-        HoverTip? tip = null)
+        HoverTip? tip = null,
+        float available = 0f)
     {
         var column = new VBoxContainer();
         column.AddThemeConstantOverride("separation", NativeStyle.SectionSeparation);
@@ -486,9 +531,18 @@ internal static class NativeTable
         }
 
         foreach (var section in sections)
-            column.AddChild(section.Beside is null
-                ? BuildSection(section, onShowGraph, tip)
-                : SideBySide(section, onShowGraph, tip));
+        {
+            if (section.Beside is not { } beside)
+                column.AddChild(BuildSection(section, onShowGraph, tip, available));
+            else if (LayoutFit.FitSideBySide(NaturalWidth(section), NaturalWidth(beside), SideBySideGap, available))
+                column.AddChild(SideBySide(section, onShowGraph, tip));
+            else
+            {
+                // Too narrow a column for the pair: one above the other instead.
+                column.AddChild(BuildSection(section, onShowGraph, tip, available));
+                column.AddChild(BuildSection(beside, onShowGraph, tip, available));
+            }
+        }
 
         return column;
     }

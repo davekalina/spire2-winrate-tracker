@@ -294,9 +294,13 @@ internal sealed class ComboBox
         var column = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         column.AddThemeConstantOverride("separation", 0);
 
+        // An option that names art gets its slot whether or not the game has the art —
+        // a modded character has no icon — so its text starts where its neighbours' does.
+        // A list in which nothing has art reserves nothing.
+        var anyArt = _options.Any(option => GameArt.Of(option.Icon) is not null);
         var rows = new List<Control>(_options.Count);
         for (var i = 0; i < _options.Count; i++)
-            rows.Add(BuildOption(i, column));
+            rows.Add(BuildOption(i, column, anyArt));
 
         scroll.AddChild(column);
         var inset = new MarginContainer();
@@ -325,7 +329,7 @@ internal sealed class ComboBox
         rows.ElementAtOrDefault(_index)?.TryGrabFocus();
     }
 
-    private Control BuildOption(int index, Control column)
+    private Control BuildOption(int index, Control column, bool anyArt)
     {
         var option = _options[index];
         var chosen = index == _index;
@@ -342,7 +346,7 @@ internal sealed class ComboBox
         var line = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         line.AddThemeConstantOverride("separation", 12);
 
-        if (GameArt.Of(option.Icon) is not null)
+        if (anyArt && option.Icon is not null)
             line.AddChild(GameArt.IconSlot(option.Icon, OptionIconSize));
 
         var label = NativeStyle.Figure(

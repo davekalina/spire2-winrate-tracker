@@ -83,7 +83,7 @@ internal static class RunParser
                 Ascension = ReadInt32(root, "ascension") ?? 0,
                 Win = win,
                 Abandoned = ReadBoolean(root, "was_abandoned"),
-                Character = player.ValueKind == JsonValueKind.Object ? CleanId(ReadString(player, "character")) : "",
+                Character = player.ValueKind == JsonValueKind.Object ? GameData.CharacterName(ReadString(player, "character")) : "",
                 PickedCards = ReadPicks(player, "deck"),
                 PickedRelics = ReadPicks(player, "relics"),
                 PlayerCount = playerCount,
@@ -133,12 +133,6 @@ internal static class RunParser
     }
 
     /// <summary>
-    /// Turn a model id into something readable: <c>CHARACTER.NECROBINDER</c> becomes
-    /// <c>Necrobinder</c>, <c>ENCOUNTER.INFESTED_PRISMS_ELITE</c> becomes
-    /// <c>Infested Prisms Elite</c>. The <c>_ELITE</c>/<c>_BOSS</c> suffix is kept: in a
-    /// deaths table it is the part that says which version of the fight killed you.
-    /// </summary>
-    /// <summary>
     /// Floor 1 holds what the run was handed rather than what it chose: the starting deck,
     /// the starting relic, and any ascension curse. Picks begin above it.
     /// </summary>
@@ -177,7 +171,7 @@ internal static class RunParser
             if (ReadString(entry, "id") is not { Length: > 0 } id)
                 continue;
 
-            var name = StripPrefix(RenamedIds.GetValueOrDefault(id, id));
+            var name = Entry(RenamedIds.GetValueOrDefault(id, id));
             if (seen.Add(name))
                 picked.Add(Pool(name));
         }
@@ -202,13 +196,6 @@ internal static class RunParser
         ["CARD.RAPID_SHOT"] = "CARD.TWIN_SHOT",
     };
 
-    /// <summary><c>CARD.SHIV</c> becomes <c>SHIV</c>, which is the key the game's own text tables use.</summary>
-    private static string StripPrefix(string id)
-    {
-        var lastDot = id.LastIndexOf('.');
-        return lastDot >= 0 ? id[(lastDot + 1)..] : id;
-    }
-
     private static string Pool(string id)
     {
         if (IdPool.TryGetValue(id, out var pooled))
@@ -217,13 +204,23 @@ internal static class RunParser
         return id;
     }
 
+    /// <summary>
+    /// Turn a model id into something readable: <c>CHARACTER.NECROBINDER</c> becomes
+    /// <c>Necrobinder</c>, <c>ENCOUNTER.INFESTED_PRISMS_ELITE</c> becomes
+    /// <c>Infested Prisms Elite</c>. The <c>_ELITE</c>/<c>_BOSS</c> suffix is kept: in a
+    /// deaths table it is the part that says which version of the fight killed you.
+    ///
+    /// A mod's id carries the mod's own prefix — <c>CHARACTER.CHEFB-CHEF_B</c> — which is
+    /// dropped, so a modded character whose mod is not loaded reads <c>Chef B</c> rather
+    /// than <c>Chefb-chef B</c>. See <see cref="ModPrefixLength" />.
+    /// </summary>
     public static string CleanId(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
             return "";
 
-        var lastDot = raw.LastIndexOf('.');
-        var name = lastDot >= 0 ? raw[(lastDot + 1)..] : raw;
+        var name = Entry(raw);
+        name = name[ModPrefixLength(name)..];
 
         var builder = new StringBuilder(name.Length);
         var startOfWord = true;
@@ -242,6 +239,36 @@ internal static class RunParser
 
         return builder.ToString();
     }
+
+    /// <summary>
+    /// The entry part of a model id — <c>CARD.SHIV</c> becomes <c>SHIV</c>,
+    /// <c>CHARACTER.CHEFB-CHEF_B</c> becomes <c>CHEFB-CHEF_B</c>. That is the key the game's
+    /// own text tables use.
+    /// </summary>
+    public static string Entry(string raw)
+    {
+        var lastDot = raw.LastIndexOf('.');
+        return lastDot >= 0 ? raw[(lastDot + 1)..] : raw;
+    }
+
+    /// <summary>
+    /// How much of an entry is a mod's prefix, including its hyphen: 6 for
+    /// <c>CHEFB-CHEF_B</c>, 0 for <c>IRONCLAD</c>.
+    ///
+    /// The game makes an entry by slugifying a class name, and a class name cannot contain
+    /// a hyphen, so the game's own ids never have one. Mods registered through the
+    /// community's BaseLib have their mod id and a hyphen put in front, which is the only
+    /// way a hyphen gets in — so everything up to the last one is the prefix.
+    /// </summary>
+    public static int ModPrefixLength(string entry)
+    {
+        var hyphen = entry.LastIndexOf('-');
+        return hyphen > 0 && hyphen < entry.Length - 1 ? hyphen + 1 : 0;
+    }
+
+    /// <summary>Whether an id belongs to a mod rather than to the game. See <see cref="ModPrefixLength" />.</summary>
+    public static bool IsModded(string? raw) =>
+        !string.IsNullOrWhiteSpace(raw) && ModPrefixLength(Entry(raw)) > 0;
 
     /// <summary>
     /// Walk the map point history once, counting rooms by type.

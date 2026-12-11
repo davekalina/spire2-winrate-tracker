@@ -228,6 +228,7 @@ internal sealed class WinrateScreen : IDisposable
         _screen.AddChild(BuildFilterRow());
         LayOutForTab();
         WireGamepad();
+        _screen.Connect(Control.SignalName.Resized, Callable.From(OnResized));
     }
 
     /// <summary>
@@ -376,16 +377,28 @@ internal sealed class WinrateScreen : IDisposable
             filters = filters.Concat(_pickFilters.Controls).ToList();
         AddRow(rows, filters);
 
-        // Home's character chips are a row of buttons in the body, between the filters and
-        // the tables. They are the only thing in the scrolling content that is operated
-        // rather than read, so they are the one exception to SealScrollContent.
-        AddRow(rows, _home.Controls);
+        // Home's character chips are buttons in the body, between the filters and the
+        // tables. They are the only thing in the scrolling content that is operated rather
+        // than read, so they are the one exception to SealScrollContent. They wrap onto as
+        // many rows as the column needs, and each of those is a focus row of its own.
+        var firstChipRow = rows.Count;
+        foreach (var chipRow in _home.ControlRows)
+            AddRow(rows, chipRow);
 
         if (rows.Count == 0)
             return;
 
+        // Chip rows stand in columns — a short last row is padded, not centred — so up and
+        // down between two of them keep to the column rather than scaling across the row.
+        bool Columned(int row) => row >= firstChipRow;
+
         for (var i = 0; i < rows.Count; i++)
-            Chain(rows[i], i > 0 ? rows[i - 1] : null, i < rows.Count - 1 ? rows[i + 1] : null);
+            Chain(
+                rows[i],
+                i > 0 ? rows[i - 1] : null,
+                i < rows.Count - 1 ? rows[i + 1] : null,
+                alignedAbove: i > 0 && Columned(i) && Columned(i - 1),
+                alignedBelow: i < rows.Count - 1 && Columned(i) && Columned(i + 1));
 
         // The last row is the one that opens onto the tables.
         if (_scrollCursor is not null && _scrollCursor.Proxy.IsValid())
@@ -408,19 +421,29 @@ internal sealed class WinrateScreen : IDisposable
     /// neighbour means that direction points back at the control itself, so the cursor
     /// stops rather than wandering.
     /// </summary>
-    private static void Chain(List<Control> row, List<Control>? above, List<Control>? below)
+    private static void Chain(
+        List<Control> row, List<Control>? above, List<Control>? below, bool alignedAbove, bool alignedBelow)
     {
         for (var i = 0; i < row.Count; i++)
         {
             row[i].FocusNeighborLeft = (i > 0 ? row[i - 1] : row[i]).GetPath();
             row[i].FocusNeighborRight = (i < row.Count - 1 ? row[i + 1] : row[i]).GetPath();
-            row[i].FocusNeighborTop = Facing(row, i, above);
-            row[i].FocusNeighborBottom = Facing(row, i, below);
+            row[i].FocusNeighborTop = alignedAbove ? SameColumn(row, i, above) : Facing(row, i, above);
+            row[i].FocusNeighborBottom = alignedBelow ? SameColumn(row, i, below) : Facing(row, i, below);
             // Tab and shift-tab would otherwise walk the whole tree, tables included.
             row[i].FocusNext = row[i].GetPath();
             row[i].FocusPrevious = row[i].GetPath();
         }
     }
+
+    /// <summary>
+    /// The control in the same column of <paramref name="other" />, or its last one when
+    /// that row is shorter — for rows laid out in a grid.
+    /// </summary>
+    private static NodePath SameColumn(List<Control> row, int index, List<Control>? other) =>
+        other is null || other.Count == 0
+            ? row[index].GetPath()
+            : other[Math.Min(index, other.Count - 1)].GetPath();
 
     /// <summary>
     /// The control in <paramref name="other" /> nearest the one at <paramref name="index" />,
@@ -639,13 +662,18 @@ internal sealed class WinrateScreen : IDisposable
             // against this list.
             _home.Clear();
 
+            // Everything on the tab is fitted to the column it has. The column grows rather
+            // than clips, so anything wider would take the whole tab off the right edge.
+            var available = ContentWidth;
+            _builtWidth = available;
             replacement = tab == ReportTab.Home
-                ? _home.Build(BuildHome(report, filter), EmptyMessage())
+                ? _home.Build(BuildHome(report, filter), EmptyMessage(), available)
                 : NativeTable.BuildTab(
                     ReportTables.Build(tab, report, WinrateSession.Picks),
                     EmptyMessage(),
                     ShowGraph,
-                    _tip);
+                    _tip,
+                    available);
         }
         catch (Exception exception)
         {
@@ -680,7 +708,7 @@ internal sealed class WinrateScreen : IDisposable
         if (!_screen.IsValid())
             return;
 
-        var available = _screen.Size.X - ContentMarginLeft - ContentMarginRight;
+        var available = ContentWidth;
         var needed = _content.GetCombinedMinimumSize().X;
         // Before the first layout the screen has no size yet and the comparison is noise.
         if (available <= 0f || needed <= available + 1f)
@@ -690,6 +718,54 @@ internal sealed class WinrateScreen : IDisposable
             $"The {WinrateSession.Tab} tab needs {needed:0} px of width but the content "
             + $"column is {available:0} px. It will run past the right-hand margin.");
     }
+
+    /// <summary>
+    /// The width of the content column: the screen less its two margins. The screen's
+    /// width is the frame the game draws in, which is not 1920 at every aspect ratio — a
+    /// 4:3 display is drawn in a frame 1680 wide, leaving a column of 1180. Zero until the
+    /// screen has been laid out.
+    /// </summary>
+    private float ContentWidth
+    {
+        get
+        {
+            if (!_screen.IsValid())
+                return 0f;
+            var frame = _screen.Size.X > 0f ? _screen.Size.X : _screen.GetViewportRect().Size.X;
+            return Math.Max(0f, frame - ContentMarginLeft - ContentMarginRight);
+        }
+    }
+
+    /// <summary>The column width the open tab was fitted to. See <see cref="OnResized" />.</summary>
+    private float _builtWidth;
+
+    private bool _refitQueued;
+
+    /// <summary>
+    /// Refit the open tab when the window changes shape under it.
+    ///
+    /// What wraps and what splits was decided for the column the tab was drawn in, so a
+    /// narrower window would put back the overflow the fitting took away. A resize arrives
+    /// every frame while a window edge is dragged, so the redraw waits until the size has
+    /// settled, and is skipped when the column came out the width it already was.
+    /// </summary>
+    private void OnResized()
+    {
+        if (_refitQueued || !_screen.IsValid() || !_screen.IsInsideTree())
+            return;
+        _refitQueued = true;
+        _screen.GetTree().CreateTimer(RefitDelay).Timeout += () =>
+        {
+            _refitQueued = false;
+            if (!_screen.IsValid() || !_screen.Visible || Math.Abs(ContentWidth - _builtWidth) < 1f)
+                return;
+            Rebuild();
+            RelinkFocus();
+        };
+    }
+
+    /// <summary>Seconds a resize has to stay put before the tab is refitted.</summary>
+    private const double RefitDelay = 0.2;
 
     /// <summary>
     /// The Home tab's contents.

@@ -486,6 +486,12 @@ internal static class NativeStyle
             ? 0f
             : (bold ? Bold : Regular).GetStringSize(text, HorizontalAlignment.Left, -1, fontSize).X;
 
+    /// <summary>The same, for a <see cref="Caption" />: the caps font, set in capitals.</summary>
+    public static float MeasureCaption(string text, int fontSize = CaptionFontSize) =>
+        string.IsNullOrEmpty(text)
+            ? 0f
+            : Caps.GetStringSize(text.ToUpperInvariant(), HorizontalAlignment.Left, -1, fontSize).X;
+
     /// <summary>The same, for a column heading — a different font at a different size.</summary>
     public static float MeasureColumnHeader(string text) =>
         string.IsNullOrEmpty(text)
