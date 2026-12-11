@@ -16,7 +16,8 @@ namespace WinrateTracker.WinrateTrackerCode;
 /// across those versions, so reading them directly is faster *and* survives more files.
 /// v11 (game 0.113) only moved custom runs from <c>game_mode: "custom"</c> to
 /// <c>is_custom_game</c>, and added the <c>blitz</c> and <c>dread</c> game modes. v12
-/// (game 0.114) only renamed a card id, which <see cref="RenamedIds" /> applies.
+/// (game 0.114) only renamed a card id, which <see cref="RenamedIds" /> applies. Game 0.115
+/// still writes v12 and only added <c>dread_streak</c>, which nothing here needs.
 ///
 /// Every field is optional. A file missing something yields a record with a default
 /// rather than an exception, and a file that will not parse at all yields null — one

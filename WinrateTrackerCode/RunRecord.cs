@@ -40,8 +40,9 @@ internal sealed record RunRecord
 
     /// <summary>
     /// A run of the Dread mode added in game 0.113. Dread unlocks once every character has
-    /// beaten A10 and is played at one fixed difficulty, so it is filed as the rung above
-    /// A10 rather than under whatever ascension number the file carries.
+    /// reached A10 (beaten it, from game 0.115) and is played at one fixed difficulty, so it
+    /// is filed as the rung above A10 rather than under whatever ascension number the file
+    /// carries.
     /// </summary>
     public bool Dread { get; init; }
 

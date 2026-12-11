@@ -278,6 +278,47 @@ public class RunParserTests
         Assert.True(RunFilter.Counts(run));
     }
 
+    /// <summary>
+    /// Game 0.115 still writes schema v12 and adds only <c>dread_streak</c>: the player's
+    /// Dread win streak before the run, or -1 for any other mode.
+    /// </summary>
+    [Theory]
+    [InlineData("standard", -1, false, 10)]
+    [InlineData("dread", 3, true, RunRecord.DreadLevel)]
+    public void A_0_115_file_with_a_dread_streak_reads_as_before(string mode, int streak, bool dread, int level)
+    {
+        var json = $$"""
+        {
+          "acts": ["ACT.OVERGROWTH"],
+          "ascension": 10,
+          "build_id": "v0.115.0",
+          "dread_streak": {{streak}},
+          "game_mode": "{{mode}}",
+          "is_custom_game": false,
+          "killed_by_encounter": "ENCOUNTER.INFESTED_PRISMS_ELITE",
+          "killed_by_event": "NONE.NONE",
+          "map_point_history": [[{ "map_point_type": "monster", "rooms": [{ "room_type": "monster" }] }]],
+          "modifiers": [],
+          "platform_type": "steam",
+          "players": [{ "character": "CHARACTER.FOOL", "id": 1 }],
+          "run_time": 1346,
+          "schema_version": 12,
+          "seed": "QE6QBDL57P4P",
+          "start_time": 1797005457,
+          "was_abandoned": false,
+          "win": false
+        }
+        """;
+
+        var run = Parse(json);
+        Assert.Equal(dread, run.Dread);
+        Assert.Equal(level, run.Level);
+        Assert.Equal("Fool", run.Character);
+        Assert.Equal("v0.115", run.Patch);
+        Assert.Equal("Infested Prisms Elite", run.KilledBy);
+        Assert.True(RunFilter.Counts(run));
+    }
+
     [Theory]
     [InlineData("CHARACTER.IRONCLAD", "character/ironclad")]
     [InlineData("CHARACTER.NECROBINDER", "character/necrobinder")]

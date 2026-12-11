@@ -6,8 +6,8 @@ namespace WinrateTracker.WinrateTrackerCode;
 
 /// <summary>
 /// The places where the game builds this mod supports disagree, answered for all of them,
-/// so one DLL loads on every build the manifest admits: 0.111 (main), 0.114 (the current
-/// beta), and 0.113 (the previous beta).
+/// so one DLL loads on every build the manifest admits: 0.111 (main), 0.115 (the current
+/// beta), and 0.113 and 0.114 (earlier betas).
 ///
 /// Each member here exists because a direct call compiled against one build fails on the
 /// other. That failure is not a compile error anyone sees. It is a
@@ -27,6 +27,7 @@ internal static class GameCompat
     //          long Remove…Binding(string hotkey, Action action)
     //   0.114  void Push…Binding(string hotkey, Node owner, Action action, long sequence = 0)
     //          long Remove…Binding(string hotkey, Node owner, Action action)
+    //          (unchanged in 0.115)
     // Optional parameters are filled in by the compiler, not the runtime, so a call
     // compiled against any one of them is a MissingMethodException on the others — which
     // on 0.113 took out ComboBox.Open and ModalPanel.Open whole: no filter drop-down,

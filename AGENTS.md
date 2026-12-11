@@ -37,20 +37,26 @@ row (ascension, character, time window). One setting lives in Settings → Mod S
   JSON instead. The archive already spans schema v8 through v12 and the fields it reads have
   been stable across all of them. What the parser skips with the migrations is the game's
   card renames, which never reach the file on disk; `RunParser.RenamedIds` applies them
-  (0.114 renamed `CARD.RAPID_SHOT` to `CARD.TWIN_SHOT`).
+  (0.114 renamed `CARD.RAPID_SHOT` to `CARD.TWIN_SHOT`). The mod API that 0.115 added,
+  `ModHelper.GetRunHistoryNames`/`LoadRunHistory`, is that same `SaveManager` path and
+  exists only on 0.115, so it changes none of this.
 - **Blitz runs are not counted.** Game 0.113 added a Blitz mode: a handful of rooms per
   act and an ascension ladder of its own, so its runs would file a different game's
   results under the same ascension numbers. `RunFilter.Counts` drops them from the whole
   archive — reports, streaks, and the ascension and character lists — the way a rule about
   what counts as a run should be applied. Daily and custom runs are still counted, as they
-  always have been.
+  always have been. The game's own Statistics differ here: it has never counted daily or
+  custom runs, and from 0.115 its per-character record, streaks and fastest win count only
+  standard solo runs (no Blitz, Dread or co-op), on top of the mixed totals it carried over
+  from before. This mod's figures were not changed to match; that is an open decision, not
+  an oversight.
 - **Dread runs are a rung of their own, above A10.** Dread is one fixed difficulty, so
   `RunRecord.Level` files it at `DreadLevel` whatever ascension number the file carries.
   The ascension filter, the ascension list, and the open-on-the-highest default all read
   `Level`. So Dread shows as its own entry, a numbered ascension never includes it, and a
   player who has played Dread opens on it.
-- **One build serves every game version the manifest admits** — 0.111, 0.113 and 0.114.
-  As of 2026-11-25 that is both branches: main is 0.111.1 and the beta is 0.114.0. Where
+- **One build serves every game version the manifest admits** — 0.111, 0.113, 0.114 and
+  0.115. As of 2026-12-11 that is both branches: main is 0.111.1 and the beta is 0.115.0. Where
   builds differ, the call goes through `GameCompat` by name and takes whichever
   form the running game has; never call a member that differs between them directly. A
   direct call compiles against whichever `sts2.dll` is installed and then throws
@@ -61,8 +67,9 @@ row (ascension, character, time window). One setting lives in Settings → Mod S
   the hotkey), which `ComboBox` and `ModalPanel` use to take Escape/B while open.
   `GameCompat` takes the owner and fills arguments by type; both pass their backdrop, the
   same node to Push and Remove, because on 0.114 a binding fires only while its owner is
-  showing and Remove matches on owner and action. See `docs/development.md` for how to check
-  the next game update.
+  showing and Remove matches on owner and action. 0.115 changed nothing the mod uses: the
+  build against it references exactly the `sts2` members the 0.114 build did. See
+  `docs/development.md` for how to check the next game update.
 - **The screen is a second instance of the native Statistics screen**, contents replaced.
   It has to be a real `NSubmenu` to go on the submenu stack, and a mod assembly cannot
   declare one — a subclass of a Godot script type needs a registered script, which only
