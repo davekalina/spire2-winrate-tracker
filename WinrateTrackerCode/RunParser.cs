@@ -69,7 +69,8 @@ internal static class RunParser
             if (playerCount > 1 && player.ValueKind != JsonValueKind.Object)
                 return null;
 
-            CountRooms(root, out var nodes, out var actsEntered, out var counts);
+            var relics = ReadPicks(player, "relics");
+            ReadHistory(root, player, relics, out var nodes, out var actsEntered, out var counts);
 
             var win = ReadBoolean(root, "win");
             var killedBy = ReadString(root, "killed_by_encounter");
@@ -85,7 +86,7 @@ internal static class RunParser
                 Abandoned = ReadBoolean(root, "was_abandoned"),
                 Character = player.ValueKind == JsonValueKind.Object ? GameData.CharacterName(ReadString(player, "character")) : "",
                 PickedCards = ReadPicks(player, "deck"),
-                PickedRelics = ReadPicks(player, "relics"),
+                PickedRelics = relics,
                 PlayerCount = playerCount,
                 RunTimeSeconds = ReadSingle(root, "run_time") ?? 0f,
                 Blitz = string.Equals(mode, BlitzMode, StringComparison.OrdinalIgnoreCase),
@@ -133,12 +134,6 @@ internal static class RunParser
     }
 
     /// <summary>
-    /// Floor 1 holds what the run was handed rather than what it chose: the starting deck,
-    /// the starting relic, and any ascension curse. Picks begin above it.
-    /// </summary>
-    private const int FirstPickedFloor = 2;
-
-    /// <summary>
     /// Ids repeat heavily — a few hundred cards across hundreds of runs — so they are
     /// pooled. Without it the archive holds one string per card per run; with it, one per
     /// distinct card. This is the same reason <see cref="RunRecord" /> keeps no deck.
@@ -150,10 +145,10 @@ internal static class RunParser
     private static readonly Dictionary<string, string> IdPool = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The distinct ids in one of the player's lists that were added after the run started.
+    /// The distinct ids in the final deck or relic inventory.
     /// The player has already been selected by identity for a multiplayer run.
     /// </summary>
-    private static IReadOnlyList<string> ReadPicks(JsonElement player, string property)
+    private static List<string> ReadPicks(JsonElement player, string property)
     {
         if (player.ValueKind != JsonValueKind.Object)
             return [];
@@ -166,7 +161,9 @@ internal static class RunParser
         {
             if (entry.ValueKind != JsonValueKind.Object)
                 continue;
-            if ((ReadInt32(entry, "floor_added_to_deck") ?? 1) < FirstPickedFloor)
+            // Only cards exclude floor 1 (starting deck and ascension curse). Both the
+            // character's starter relic and Neow's gift are recorded on that floor.
+            if (property == "deck" && (ReadInt32(entry, "floor_added_to_deck") ?? 1) < 2)
                 continue;
             if (ReadString(entry, "id") is not { Length: > 0 } id)
                 continue;
@@ -271,7 +268,7 @@ internal static class RunParser
         !string.IsNullOrWhiteSpace(raw) && ModPrefixLength(Entry(raw)) > 0;
 
     /// <summary>
-    /// Walk the map point history once, counting rooms by type.
+    /// Walk the map point history once, counting rooms and recovering removed relics.
     ///
     /// The history is normally an array per act, but a flat array of map points shows up
     /// in older files, so both shapes are accepted. A single map point can hold more than
@@ -279,7 +276,8 @@ internal static class RunParser
     /// so rooms are counted, not map points. <paramref name="nodes" /> counts map points,
     /// because that is the run's length in floors.
     /// </summary>
-    private static void CountRooms(JsonElement root, out int nodes, out int actsEntered, out RoomCounts counts)
+    private static void ReadHistory(JsonElement root, JsonElement player, List<string> relics,
+        out int nodes, out int actsEntered, out RoomCounts counts)
     {
         nodes = 0;
         actsEntered = 0;
@@ -294,7 +292,7 @@ internal static class RunParser
             {
                 // Flat history: this element is a map point, not an act.
                 nodes++;
-                CountMapPoint(act, ref counts);
+                ReadMapPoint(act, player, relics, ref counts);
                 actsEntered = 1;
                 continue;
             }
@@ -306,14 +304,16 @@ internal static class RunParser
             actsEntered++;
             nodes += actLength;
             foreach (var mapPoint in act.EnumerateArray())
-                CountMapPoint(mapPoint, ref counts);
+                ReadMapPoint(mapPoint, player, relics, ref counts);
         }
     }
 
-    private static void CountMapPoint(JsonElement mapPoint, ref RoomCounts counts)
+    private static void ReadMapPoint(JsonElement mapPoint, JsonElement player, List<string> relics, ref RoomCounts counts)
     {
         if (mapPoint.ValueKind != JsonValueKind.Object)
             return;
+
+        ReadRemovedRelics(mapPoint, player, relics);
         if (!mapPoint.TryGetProperty("rooms", out var rooms) || rooms.ValueKind != JsonValueKind.Array)
             return;
 
@@ -351,6 +351,37 @@ internal static class RunParser
         }
     }
 
+    // Swapping a starter or spending a relic removes it from the final inventory.
+    // The game logs the former owner's relic id on that floor, even for replacements.
+    private static void ReadRemovedRelics(JsonElement point, JsonElement player, List<string> relics)
+    {
+        if (player.ValueKind != JsonValueKind.Object
+            || !point.TryGetProperty("player_stats", out var stats) || stats.ValueKind != JsonValueKind.Array)
+            return;
+
+        foreach (var stat in stats.EnumerateArray())
+        {
+            if (stat.ValueKind != JsonValueKind.Object
+                || !stat.TryGetProperty("relics_removed", out var removed) || removed.ValueKind != JsonValueKind.Array)
+                continue;
+
+            // Only old solo runs may lack a player id. A co-op floor can have just one
+            // stats entry, so its length alone can never identify the local player.
+            var playerId = ReadUInt64(player, "id");
+            if (playerId.HasValue ? ReadUInt64(stat, "player_id") != playerId : stats.GetArrayLength() != 1)
+                continue;
+
+            foreach (var relic in removed.EnumerateArray())
+            {
+                if (relic.ValueKind != JsonValueKind.String || relic.GetString() is not { Length: > 0 } id)
+                    continue;
+                var name = Entry(id);
+                if (!relics.Contains(name))
+                    relics.Add(Pool(name));
+            }
+        }
+    }
+
     private struct RoomCounts
     {
         public int Elites;
@@ -382,11 +413,7 @@ internal static class RunParser
 
         foreach (var player in players.EnumerateArray())
         {
-            if (player.ValueKind == JsonValueKind.Object
-                && player.TryGetProperty("id", out var id)
-                && id.ValueKind == JsonValueKind.Number
-                && id.TryGetUInt64(out var playerId)
-                && playerId == localId)
+            if (ReadUInt64(player, "id") == localId)
                 return player;
         }
         return default;
@@ -407,6 +434,12 @@ internal static class RunParser
 
     private static int? ReadInt32(JsonElement root, string name) =>
         root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var parsed)
+            ? parsed
+            : null;
+
+    private static ulong? ReadUInt64(JsonElement root, string name) =>
+        root.ValueKind == JsonValueKind.Object && root.TryGetProperty(name, out var value)
+            && value.ValueKind == JsonValueKind.Number && value.TryGetUInt64(out var parsed)
             ? parsed
             : null;
 

@@ -87,7 +87,7 @@ internal sealed record RunRecord
     /// </summary>
     public IReadOnlyList<string> PickedCards { get; init; } = [];
 
-    /// <summary>Raw ids of the relics picked up, on the same terms as <see cref="PickedCards" />.</summary>
+    /// <summary>Distinct relic ids held at any point, including starters, Neow gifts and later removals.</summary>
     public IReadOnlyList<string> PickedRelics { get; init; } = [];
 
     /// <summary>The hour of the day the run began, 0-23, in local time.</summary>
