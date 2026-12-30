@@ -8,9 +8,8 @@ namespace WinrateTracker.WinrateTrackerCode;
 /// the runs that took it, and a run filter would do exactly that.
 ///
 /// The rarities are held as the names the tables display rather than as an enum. The
-/// vocabularies differ between cards and relics, both come from the game rather than from
-/// here, and a mod or a patch can add to either — a name matches whatever the game says
-/// today.
+/// vocabularies differ between cards and relics. GameData applies the report's groups
+/// for Neow and later Ancients before the filter sees them.
 /// </summary>
 internal sealed record PickFilter
 {

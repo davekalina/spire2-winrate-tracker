@@ -256,6 +256,7 @@ internal sealed class HoverTip
             CustomMinimumSize = new Vector2(width, 0),
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
+        label.AddThemeFontOverride("normal_font", NativeStyle.BodyFont);
         label.AddThemeFontSizeOverride("normal_font_size", size);
         label.AddThemeColorOverride("default_color", color);
         label.Text = text;

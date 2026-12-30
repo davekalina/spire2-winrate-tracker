@@ -58,6 +58,9 @@ internal static class ArtKey
             ? null
             : CharacterPrefix + character.Trim().ToLowerInvariant();
 
+    /// <summary>The granting Ancient's Run History portrait, including Neow for her gifts.</summary>
+    public static string Ancient(string id) => "ancient/" + id.ToLowerInvariant();
+
     /// <summary>
     /// A card or relic rarity.
     ///

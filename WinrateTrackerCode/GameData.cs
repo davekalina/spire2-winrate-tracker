@@ -1,18 +1,10 @@
 namespace WinrateTracker.WinrateTrackerCode;
 
 /// <summary>
-/// What the game knows about a card or a relic that a run file does not record: its name
-/// and its rarity.
-///
-/// A run file stores ids — <c>SHIV</c>, <c>RING_OF_THE_SNAKE</c> — and nothing else. The
-/// names live in the game's text tables and the rarities on its card and relic models, so
-/// both have to be asked for.
-///
-/// Both are hooks rather than direct calls. Everything downstream of this file is covered
-/// by tests that run without the game assembly loaded, and a static reference to
-/// <c>ModelDb</c> or <c>LocString</c> would drag it in. <c>GameText</c> fills them in at
-/// start-up; left unset, names fall back to the tidied-up id and rarity is simply unknown,
-/// which is degraded but not broken.
+/// Names, rarities and the Ancient offering each relic come from game models and text
+/// tables. GameText supplies the lookups so the report and its filters can also run in
+/// tests without loading the game. Missing models fall back to a readable id and an
+/// unknown rarity.
 /// </summary>
 internal static class GameData
 {
@@ -27,6 +19,9 @@ internal static class GameData
 
     /// <summary>(table, id) to rarity name, e.g. <c>Uncommon</c>.</summary>
     public static Func<string, string, string?>? RarityLookup;
+
+    /// <summary>Relic entry to the Ancient that offers it, e.g. LOST_COFFER to NEOW.</summary>
+    public static Func<string, string?>? AncientLookup;
 
     /// <summary>The game's text table for characters, keyed <c>&lt;ENTRY&gt;.title</c> like the others.</summary>
     public const string Characters = "characters";
@@ -68,10 +63,25 @@ internal static class GameData
         return string.IsNullOrWhiteSpace(found) ? RunParser.CleanId(id) : found;
     }
 
-    public static string RarityOf(string table, string id)
+    /// <summary>
+    /// The Relics tab groups Neow's gifts with initial starters and later gifts with
+    /// their Ancient. Touch of Orobas offers one option but awards a different upgrade
+    /// per character, so those six ids never appear in the Ancient's option list.
+    /// </summary>
+    public static (string Rarity, string? Ancient) CategoryOf(string table, string id)
     {
+        if (table == Relics)
+        {
+            if (id is "BLACK_BLOOD" or "RING_OF_THE_DRAKE" or "DIVINE_DESTINY"
+                or "PHYLACTERY_UNBOUND" or "INFUSED_CORE" or "STORYTELLER")
+                return ("Ancient", "OROBAS");
+
+            if (AncientLookup?.Invoke(id) is { } ancient)
+                return (ancient == "NEOW" ? "Starter" : "Ancient", ancient);
+        }
+
         var found = RarityLookup?.Invoke(table, id);
-        return string.IsNullOrWhiteSpace(found) ? UnknownRarity : found;
+        return (string.IsNullOrWhiteSpace(found) ? UnknownRarity : found, null);
     }
 
     /// <summary>

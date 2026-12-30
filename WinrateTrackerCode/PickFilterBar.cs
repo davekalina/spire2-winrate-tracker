@@ -141,7 +141,7 @@ internal sealed class PickFilterBar
     /// it: "2+" on its own beside a rarity is a number about nothing in particular.
     /// </summary>
     private static string MinimumText(int minimum) =>
-        minimum == 1 ? "Any # of Picks" : $"{minimum}+ Picks";
+        minimum == 1 ? "Any Picks" : $"{minimum}+ Picks";
 
     private static IEnumerable<ComboBox.Option> RarityOptions(IReadOnlyList<PickRow> picks, string table) =>
         PickFilter.RaritiesIn(picks)

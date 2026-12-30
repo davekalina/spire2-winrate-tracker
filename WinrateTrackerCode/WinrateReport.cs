@@ -100,11 +100,10 @@ internal sealed record PeriodComparison(PeriodRow Current, PeriodRow? Previous);
 internal sealed record GroupRow(string Label, Tally Tally);
 
 /// <summary>
-/// One card or relic and how the runs that picked it went. Carries the raw id as well as
-/// the name, because the id is what the tables and the filters agree on; see
-/// <see cref="GameData" /> for where the name and the rarity come from.
+/// One card or relic and its record. The rarity filter and row share the same category.
+/// Ancient identifies the source of a gift independently of its displayed rarity.
 /// </summary>
-internal sealed record PickRow(string Id, string Rarity, Tally Tally);
+internal sealed record PickRow(string Id, string Rarity, Tally Tally, string? Ancient = null);
 
 /// <summary>
 /// A labelled row of the month-by-character grid. A null cell is a month that character
@@ -587,10 +586,12 @@ internal sealed record WinrateReport
             }
 
         return runsPerPick
-            .Select(pick => new PickRow(
-                pick.Key,
-                GameData.RarityOf(table, pick.Key),
-                new Tally(pick.Value, winsPerPick.GetValueOrDefault(pick.Key))))
+            .Select(pick =>
+            {
+                var (rarity, ancient) = GameData.CategoryOf(table, pick.Key);
+                var tally = new Tally(pick.Value, winsPerPick.GetValueOrDefault(pick.Key));
+                return new PickRow(pick.Key, rarity, tally, ancient);
+            })
             .OrderByDescending(row => row.Tally.WinRate)
             .ThenByDescending(row => row.Tally.Runs)
             .ThenBy(row => row.Id, StringComparer.Ordinal)

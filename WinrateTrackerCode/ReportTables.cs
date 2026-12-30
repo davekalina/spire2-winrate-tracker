@@ -427,7 +427,8 @@ internal static class ReportTables
                 },
                 new TableCell([pick.Rarity])
                 {
-                    Icon = cards ? null : ArtKey.Rarity(table, pick.Rarity),
+                    Icon = pick.Ancient is { } ancient ? ArtKey.Ancient(ancient)
+                        : cards ? null : ArtKey.Rarity(table, pick.Rarity),
                 },
                 Format.Count(pick.Tally.Runs),
                 Format.WinLoss(pick.Tally),

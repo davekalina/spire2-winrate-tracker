@@ -365,6 +365,66 @@ public class ReportTablesTests
     // ── picks ────────────────────────────────────────────────────────────────
 
     [Fact]
+    public void Relic_filters_and_cells_agree_on_gifts_initial_starters_and_upgrades()
+    {
+        GameData.AncientLookup = id => id switch
+        {
+            "LOST_COFFER" or "NEOWS_BONES" => "NEOW",
+            "BLOOD_SOAKED_ROSE" => "VAKUU",
+            "FUR_COAT" => "NONUPEIPE",
+            _ => null,
+        };
+        GameData.RarityLookup = (_, id) => id switch
+        {
+            "RING_OF_THE_SNAKE" or "RING_OF_THE_DRAKE" => "Starter",
+            "KUNAI" => "Uncommon",
+            _ => "Ancient",
+        };
+
+        try
+        {
+            var report = WinrateReport.Build([
+                Run(1, win: true, relics: ["RING_OF_THE_SNAKE", "NEOWS_BONES", "LOST_COFFER", "RING_OF_THE_DRAKE"]),
+                Run(2, relics: ["RING_OF_THE_SNAKE", "KUNAI", "BLOOD_SOAKED_ROSE", "FUR_COAT"]),
+            ]);
+            Assert.Equal(["Starter", "Uncommon", "Ancient"], PickFilter.RaritiesIn(report.Relics));
+
+            var starters = Assert.Single(Sections(ReportTab.Relics, report, new PickFilter { RelicRarity = "Starter" }));
+            Assert.Equal(["relic/LOST_COFFER", "relic/NEOWS_BONES", "relic/RING_OF_THE_SNAKE"],
+                starters.Rows.Select(row => row[0].Preview));
+            Assert.All(starters.Rows, row => Assert.Equal("Starter", row[1].Text));
+            Assert.Equal(["ancient/neow", "ancient/neow", "rarity/relics/starter"],
+                starters.Rows.Select(row => row[1].Icon));
+            Assert.Equal("1-1", starters.Rows[2][3].Text);
+
+            var ancients = Assert.Single(Sections(ReportTab.Relics, report, new PickFilter { RelicRarity = "Ancient" }));
+            Assert.Equal(["relic/RING_OF_THE_DRAKE", "relic/BLOOD_SOAKED_ROSE", "relic/FUR_COAT"],
+                ancients.Rows.Select(row => row[0].Preview));
+            Assert.All(ancients.Rows, row => Assert.Equal("Ancient", row[1].Text));
+            Assert.Equal(["ancient/orobas", "ancient/vakuu", "ancient/nonupeipe"],
+                ancients.Rows.Select(row => row[1].Icon));
+            Assert.Equal(("Ancient", (string?)null), GameData.CategoryOf(GameData.Cards, "LOST_COFFER"));
+        }
+        finally
+        {
+            GameData.RarityLookup = null;
+            GameData.AncientLookup = null;
+        }
+    }
+
+    [Theory]
+    [InlineData("BLACK_BLOOD")]
+    [InlineData("RING_OF_THE_DRAKE")]
+    [InlineData("DIVINE_DESTINY")]
+    [InlineData("PHYLACTERY_UNBOUND")]
+    [InlineData("INFUSED_CORE")]
+    [InlineData("STORYTELLER")]
+    public void Starter_replacements_belong_to_Orobas_even_without_the_game_model(string id)
+    {
+        Assert.Equal(("Ancient", "OROBAS"), GameData.CategoryOf(GameData.Relics, id));
+    }
+
+    [Fact]
     public void Picks_lead_with_the_best_card_and_show_what_backs_it_up()
     {
         var runs = new List<RunRecord>

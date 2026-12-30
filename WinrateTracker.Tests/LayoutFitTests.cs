@@ -9,6 +9,17 @@ public class LayoutFitTests
     private const float Wide = 1420f;
     private const float Narrow = 1180f;
 
+    [Theory]
+    [InlineData(1080, 250)]
+    [InlineData(1200, 310)]
+    [InlineData(1260, 340)]
+    public void Scroll_content_clears_the_filter_on_every_frame_height(int height, int expectedMargin)
+    {
+        var (margin, fadeEnd) = LayoutFit.BelowFilters(height, -388 + 76, 22);
+        Assert.Equal(expectedMargin, margin);
+        Assert.Equal(margin - 22, fadeEnd * height, 3);
+    }
+
     private const float Chip = 200f;
     private const float Gap = 16f;
 
