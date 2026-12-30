@@ -41,6 +41,17 @@ internal static class GameArt
         ["character/necrobinder"] = "ui/top_panel/character_icon_necrobinder.png",
         ["character/fool"] = "ui/top_panel/character_icon_fool.png",
 
+        // Relic rows use the granting Ancient's portrait. The filter spans all of
+        // them and has no single portrait, so it keeps just the category name.
+        ["ancient/darv"] = "ui/run_history/darv.png",
+        ["ancient/neow"] = "ui/run_history/neow.png",
+        ["ancient/nonupeipe"] = "ui/run_history/nonupeipe.png",
+        ["ancient/orobas"] = "ui/run_history/orobas.png",
+        ["ancient/pael"] = "ui/run_history/pael.png",
+        ["ancient/tanx"] = "ui/run_history/tanx.png",
+        ["ancient/tezcatara"] = "ui/run_history/tezcatara.png",
+        ["ancient/vakuu"] = "ui/run_history/vakuu.png",
+
         [ArtKey.Ascension] = "ui/game_over_screen/score_ascension.png",
         [ArtKey.Dread] = "ui/game_over_screen/score_dread.png",
         [ArtKey.Clock] = "packed/statistics_screen/stats_clock.png",
@@ -58,7 +69,6 @@ internal static class GameArt
         ["rarity/relics/rare"] = "ui/reward_screen/reward_icon_rare.png",
         ["rarity/relics/shop"] = "ui/run_history/shop.png",
         ["rarity/relics/event"] = "ui/run_history/event.png",
-        ["rarity/relics/ancient"] = "ui/run_history/ancient.png",
     };
 
     /// <summary>

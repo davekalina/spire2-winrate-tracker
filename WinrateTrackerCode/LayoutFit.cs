@@ -17,6 +17,13 @@ namespace WinrateTracker.WinrateTrackerCode;
 /// </summary>
 internal static class LayoutFit
 {
+    /// <summary>Translate the centre-anchored filter edge into the scroll body's top margin and fade.</summary>
+    public static (int Margin, float FadeEnd) BelowFilters(float height, float bottomOffset, int gap)
+    {
+        var bottom = height / 2f + bottomOffset;
+        return ((int)MathF.Round(bottom) + gap, bottom / height);
+    }
+
     /// <summary>
     /// How many tiles go on each row, top row first: as few rows as fit them, sharing the
     /// tiles out so no two rows differ by more than one. Nine tiles with room for seven are

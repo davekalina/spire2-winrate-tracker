@@ -48,7 +48,7 @@ internal sealed class WinrateScreen : IDisposable
     private const int ContentMarginRight = ContentMarginLeft;
 
     /// <summary>Clears the tab row and the filter row above it.</summary>
-    private const int ContentMarginTop = 250;
+    private const int ContentGap = 22;
 
     private const int ContentMarginBottom = 100;
 
@@ -107,6 +107,7 @@ internal sealed class WinrateScreen : IDisposable
     private PickFilterBar _pickFilters = null!;
     private VBoxContainer _content = null!;
     private MegaLabel _summary = null!;
+    private (string Full, string Wrapped) _summaryText = ("", "");
     private HoverTip _tip = null!;
     private HomeView _home = null!;
     private GraphPopup? _graph;
@@ -219,7 +220,7 @@ internal sealed class WinrateScreen : IDisposable
         }
 
         ReplaceNativeContent();
-        RaiseContentFade();
+        FitHeader();
         LowerScrollbar();
         LiftContentBelowFilters();
         AddGearButton(tabContainer);
@@ -264,7 +265,7 @@ internal sealed class WinrateScreen : IDisposable
     }
 
     /// <summary>
-    /// Start the tables and the scroll track below the filter band, and move the track out
+    /// Start the scroll track below the filter band and move it out
     /// from over the content.
     ///
     /// The scene anchors the scrollbar 567 px right of centre, which suits its own
@@ -277,9 +278,6 @@ internal sealed class WinrateScreen : IDisposable
     /// </summary>
     private void LiftContentBelowFilters()
     {
-        if (_contentInset is not null && _contentInset.IsValid())
-            _contentInset.AddThemeConstantOverride("margin_top", ContentMarginTop);
-
         if (Scrollbar is not { } scrollbar)
             return;
 
@@ -647,7 +645,7 @@ internal sealed class WinrateScreen : IDisposable
             var scoped = tab == ReportTab.Characters ? filter with { Character = null } : filter;
             var report = WinrateReport.Build(scoped.Apply(RunArchive.Runs)) with { Scope = scoped.Scope };
 
-            _summary.SetTextAutoSize(SummaryText(report));
+            _summaryText = SummaryText(report);
             FitSummary();
             // Which rarities exist depends on the runs in view, so the pick filter's own
             // options are refreshed before they are read.
@@ -757,7 +755,10 @@ internal sealed class WinrateScreen : IDisposable
         _screen.GetTree().CreateTimer(RefitDelay).Timeout += () =>
         {
             _refitQueued = false;
-            if (!_screen.IsValid() || !_screen.Visible || Math.Abs(ContentWidth - _builtWidth) < 1f)
+            if (!_screen.IsValid())
+                return;
+            FitHeader();
+            if (!_screen.Visible || Math.Abs(ContentWidth - _builtWidth) < 1f)
                 return;
             Rebuild();
             RelinkFocus();
@@ -813,8 +814,13 @@ internal sealed class WinrateScreen : IDisposable
                 return;
             var font = _summary.GetThemeFont("font");
             var size = NativeStyle.ColumnHeaderFontSize;
-            while (size > 14 && font.GetStringSize(_summary.Text, fontSize: size).X > _summary.Size.X)
+            var text = _summaryText.Full;
+            while (size > 14 && font.GetStringSize(text, fontSize: size).X > _summary.Size.X)
                 size--;
+            if (font.GetStringSize(text, fontSize: size).X > _summary.Size.X)
+                text = _summaryText.Wrapped;
+            if (_summary.Text != text)
+                _summary.SetTextAutoSize(text);
             _summary.AddThemeFontSizeOverride("font_size", size);
         }
         catch (Exception exception)
@@ -824,20 +830,18 @@ internal sealed class WinrateScreen : IDisposable
     }
 
     /// <summary>
-    /// The same archive totals on every tab, followed by the unreadable-file count.
+    /// The same archive totals on every tab, with a second line when space is tight.
     /// </summary>
-    private static string SummaryText(WinrateReport report)
+    private static (string Full, string Wrapped) SummaryText(WinrateReport report)
     {
         if (!RunArchive.HasLoaded)
-            return "Reading run history…";
+            return ("Reading run history…", "Reading run history…");
 
-        var parts = new List<string>
-        {
-            $"{report.Overall.Runs} runs · {Format.WinLoss(report.Overall)} · {Format.Percent(report.Overall)}",
-        };
+        var runs = $"{report.Overall.Runs} runs";
+        var record = $"{Format.WinLoss(report.Overall)} · {Format.Percent(report.Overall)}";
         if (RunArchive.UnreadableFiles > 0)
-            parts.Add($"{RunArchive.UnreadableFiles} file(s) could not be read");
-        return string.Join(" · ", parts);
+            runs += $" · {RunArchive.UnreadableFiles} unreadable";
+        return ($"{runs} · {record}", $"{runs}\n{record}");
     }
 
     private Control BuildFilterRow()
@@ -905,12 +909,17 @@ internal sealed class WinrateScreen : IDisposable
     /// mechanism for this — the same one that fades the last row away at the bottom — so
     /// the result still looks like the native screen rather than a lid laid over it.
     /// </summary>
-    private void RaiseContentFade()
+    private void FitHeader()
     {
+        // The filters are anchored to the centre, the table to the top. Keep their
+        // gap and the end of the fade aligned on taller frames (1200 and 1260).
+        var height = _screen.Size.Y > 0 ? _screen.Size.Y : ReferenceHeight;
+        var (margin, fadeEnd) = LayoutFit.BelowFilters(height, FilterRowTop + FilterRowHeight, ContentGap);
+        _contentInset?.AddThemeConstantOverride("margin_top", margin);
+
         if (_screen.GetNodeOrNull<TextureRect>("%StatsGrid/ScrollableContent/Mask") is not { } mask)
             return;
 
-        var fadeEnd = (FilterRowTop + FilterRowHeight + ReferenceHeight / 2f) / ReferenceHeight;
         var gradient = new Gradient
         {
             Offsets = [fadeEnd - FadeDepth, fadeEnd, 0.975f, 1f],

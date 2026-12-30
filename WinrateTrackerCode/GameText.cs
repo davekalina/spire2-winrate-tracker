@@ -17,7 +17,8 @@ namespace WinrateTracker.WinrateTrackerCode;
 /// the same token a run file records, so <c>CARD.SHIV</c> and the Shiv model meet at
 /// <c>SHIV</c>.
 ///
-/// Both are wired in as hooks rather than called directly because everything they feed is
+/// Ancient rewards come from the same option lists the Relic Collection uses.
+/// These lookups are hooks because everything they feed is
 /// covered by tests that run without the game assembly. Anything they cannot answer falls
 /// back to the tidied-up id and an unknown rarity.
 /// </summary>
@@ -27,6 +28,7 @@ internal static class GameText
     {
         GameData.NameLookup = NameOf;
         GameData.RarityLookup = RarityOf;
+        GameData.AncientLookup = AncientOf;
     }
 
     private static string? NameOf(string table, string id)
@@ -67,6 +69,45 @@ internal static class GameText
             GameData.RarityLookup = null;
             return null;
         }
+    }
+
+    // Use the same unfiltered option lists as the native Relic Collection. Looking at
+    // floor numbers would also classify ordinary relics from a capsule as Neow gifts.
+    private static Dictionary<string, string>? _ancients;
+
+    private static string? AncientOf(string id)
+    {
+        try
+        {
+            _ancients ??= BuildAncients();
+            return _ancients.GetValueOrDefault(id);
+        }
+        catch (Exception exception)
+        {
+            MainFile.Logger.Warn($"Could not read Ancient rewards: {exception.Message}");
+            GameData.AncientLookup = null;
+            return null;
+        }
+    }
+
+    private static Dictionary<string, string> BuildAncients()
+    {
+        var ancients = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var ancient in ModelDb.AllAncients)
+        {
+            try
+            {
+                foreach (var option in ancient.AllPossibleOptions)
+                    if (option.Relic is { } relic)
+                        ancients[relic.Id.Entry] = ancient.Id.Entry;
+            }
+            catch (Exception exception)
+            {
+                // A modded Ancient may require a live run to construct its options.
+                MainFile.Logger.Warn($"Could not read {ancient.Id} rewards: {exception.Message}");
+            }
+        }
+        return ancients;
     }
 
     private static Dictionary<string, string> BuildRarities()

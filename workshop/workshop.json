@@ -2,7 +2,7 @@
   "title": "Winrate Tracker",
   "description": "Winrate Tracker tracks your winrate over time!  Amazing!\n\nFeatures include:\n- Shows reports based on actual run history per-profile and per-ascension.\n- Calculates total winrate and splits (per-month, per-patch, per-10 game samples, per-50 game samples).\n- Per-character and time period filters.\n- Per-card and per-relic winrates.\n- Time of day splits (I'm better in the evening, which is odd!)\n- Charts and graphs!  They're not that exciting, really, but they exist.\n- Can optionally exclude floor 1 abandons.\n\nProject source on Github here:  https://github.com/davekalina/spire2-winrate-tracker\n\nWinrate Tracker works on both the main branch (version 0.111.1) and the beta branch (version 0.115.0).",
   "visibility": "public",
-  "changeNote": "v1.7.4\n\n- The Relics tab now includes character starters and Neow's gifts from your existing run history. Use the Starter and Ancient rarity filters to find them.\n- Relics you traded away or used up still count when the game recorded their removal. Each relic counts once per run.",
+  "changeNote": "v1.7.5\n\n- Starter now groups Neow's gifts with your character's initial relic.\n- Ancient now groups starter upgrades from Orobas with other rewards from Acts 2 and 3.\n- Relic rows show the portrait of the Ancient who offered each gift.\n- Fixed a font error when hovering over relics.\n- Kept the filter bar clear of the table headings on taller displays.",
   "tags": [
     "Utility"
   ],
