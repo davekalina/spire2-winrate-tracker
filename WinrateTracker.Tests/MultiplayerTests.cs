@@ -54,6 +54,31 @@ public class MultiplayerTests
     }
 
     [Fact]
+    public void Floor_one_and_removed_relics_belong_only_to_the_local_player()
+    {
+        var json = $$"""
+        {
+          "platform_type": "steam",
+          "players": [
+            { "id": 1, "relics": [{ "id": "RELIC.NEW_LEAF", "floor_added_to_deck": 1 }] },
+            { "id": {{LocalId}}, "relics": [{ "id": "RELIC.GOLDEN_PEARL", "floor_added_to_deck": 1 }] }
+          ],
+          "map_point_history": [
+            { "player_stats": [{ "player_id": 1, "relics_removed": ["RELIC.CRACKED_CORE"] }] },
+            { "player_stats": [
+              { "player_id": {{LocalId}}, "relics_removed": ["RELIC.RING_OF_THE_SNAKE"] },
+              { "player_id": 1, "relics_removed": ["RELIC.KUNAI"] }
+            ] }
+          ]
+        }
+        """;
+
+        var run = RunParser.Parse("1700000000.run", json, LocalIds);
+        Assert.NotNull(run);
+        Assert.Equal(["GOLDEN_PEARL", "RING_OF_THE_SNAKE"], run.PickedRelics);
+    }
+
+    [Fact]
     public void A_teammates_character_is_not_used_for_the_character_filter()
     {
         var json = History(2, 1).Replace("\"id\":1,\"character\":\"CHARACTER.SILENT\"",

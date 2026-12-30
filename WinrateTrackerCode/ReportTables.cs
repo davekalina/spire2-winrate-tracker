@@ -364,9 +364,8 @@ internal static class ReportTables
     /// <summary>
     /// What picking each card, or each relic, was worth.
     ///
-    /// Every pick the filtered runs made, best win rate first. The starting deck and
-    /// starting relic are not picks and are left out upstream, in
-    /// <see cref="RunRecord.PickedCards" />.
+    /// Best win rate first. Cards exclude the starting deck. Relics include the
+    /// character's starter and Neow's gift, even when traded away later.
     ///
     /// The pick count sits beside the rate on purpose. Sorted by rate alone the head of the
     /// list is whatever was picked once and won, so the column that says how many runs are

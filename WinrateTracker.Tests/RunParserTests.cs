@@ -397,6 +397,72 @@ public class RunParserTests
     }
 
     [Fact]
+    public void Floor_one_counts_the_starter_and_Neow_relic_but_keeps_the_starting_deck_out()
+    {
+        var run = Parse("""
+        {
+          "players": [{
+            "character": "CHARACTER.DEFECT",
+            "deck": [
+              { "id": "CARD.STRIKE_DEFECT", "floor_added_to_deck": 1 },
+              { "id": "CARD.ZAP" },
+              { "id": "CARD.BALL_LIGHTNING", "floor_added_to_deck": 2 }
+            ],
+            "relics": [
+              { "id": "RELIC.CRACKED_CORE", "floor_added_to_deck": 1 },
+              { "id": "RELIC.DOWSING_ROD", "floor_added_to_deck": 1 },
+              { "id": "RELIC.KUNAI" },
+              { "id": "RELIC.KUNAI", "floor_added_to_deck": 7 }
+            ]
+          }]
+        }
+        """);
+
+        Assert.Equal(["CRACKED_CORE", "DOWSING_ROD", "KUNAI"], run.PickedRelics);
+        Assert.Equal(["BALL_LIGHTNING"], run.PickedCards);
+    }
+
+    [Fact]
+    public void Old_solo_history_recovers_removals_without_ids_only_from_unambiguous_floors()
+    {
+        var run = Parse("""
+        {
+          "players": [{ "character": "CHARACTER.DEFECT" }],
+          "map_point_history": [[
+            { "player_stats": [{ "relics_removed": [null, {}, "RELIC.CRACKED_CORE"] }] },
+            { "player_stats": [{ "relics_removed": ["RELIC.KUNAI"] }, {}] }
+          ]]
+        }
+        """);
+
+        Assert.Equal(["CRACKED_CORE"], run.PickedRelics);
+    }
+
+    [Fact]
+    public void A_swapped_starter_counts_in_the_record_alongside_runs_that_kept_it()
+    {
+        var win = Parse("""
+        {
+          "win": true,
+          "players": [{ "id": 1, "relics": [{ "id": "RELIC.CURSED_PEARL", "floor_added_to_deck": 1 }] }],
+          "map_point_history": [[{ "player_stats": [{
+            "player_id": 1,
+            "relics_removed": ["RELIC.BURNING_BLOOD", "RELIC.CURSED_PEARL"],
+            "relic_choices": [{ "choice": "RELIC.NEW_LEAF", "was_picked": false }]
+          }] }]]
+        }
+        """);
+        var loss = Parse("""
+        { "players": [{ "relics": [{ "id": "RELIC.BURNING_BLOOD", "floor_added_to_deck": 1 }] }] }
+        """, "1785189462.run");
+
+        var relics = WinrateReport.Build([win, loss]).Relics;
+        Assert.Equal(2, relics.Count);
+        Assert.Equal(new Tally(2, 1), relics.Single(row => row.Id == "BURNING_BLOOD").Tally);
+        Assert.Equal(new Tally(1, 1), relics.Single(row => row.Id == "CURSED_PEARL").Tally);
+    }
+
+    [Fact]
     public void A_card_the_game_renamed_is_read_under_its_new_id()
     {
         // 0.114 renamed Rapid Shot to Twin Shot and migrates the id only in memory, so a

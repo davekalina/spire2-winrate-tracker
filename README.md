@@ -16,6 +16,10 @@ have picked up by how often the runs that took it went on to win. A filter row n
 whole screen by ascension, character, and time window, and the pick tabs add a minimum and
 a rarity of their own.
 
+On **Relics**, filter by **Starter** for character starters or **Ancient** for Neow's
+gifts and other Ancient relics. Each relic counts once per run, even if you traded it
+away or used it up. Only relics you held count. **Cards** still excludes the starting deck.
+
 The numbers come from the `.run` files the game already writes for every finished run, so
 nothing needs enabling first and runs from before you installed the mod are included.
 Blitz runs are left out: Blitz is a shorter game with its own ascension ladder, and its
